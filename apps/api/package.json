@@ -1,0 +1,31 @@
+{
+  "name": "@ai-meal-planner/api",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file=../../.env src/index.ts",
+    "start": "node dist/index.js",
+    "build": "tsup",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "migrate": "tsx --env-file=../../.env src/migrate.ts"
+  },
+  "dependencies": {
+    "@ai-meal-planner/shared": "workspace:*",
+    "@hono/node-server": "^1.19.5",
+    "@supabase/supabase-js": "^2.81.1",
+    "hono": "^4.10.4",
+    "pg": "^8.16.3",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "@types/pg": "^8.15.6",
+    "tsup": "^8.5.0",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4"
+  }
+}
