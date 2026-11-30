@@ -1,4 +1,3 @@
--- Day-of-week enum for plan entries
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'day_of_week') THEN
@@ -7,7 +6,6 @@ BEGIN
 END
 $$;
 
--- App users (id mirrors auth.users when running on Supabase)
 CREATE TABLE IF NOT EXISTS users (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   email TEXT NOT NULL UNIQUE,
@@ -44,7 +42,6 @@ CREATE INDEX IF NOT EXISTS meals_user_id_idx ON meals (user_id);
 CREATE INDEX IF NOT EXISTS plan_entries_user_id_idx ON plan_entries (user_id);
 CREATE INDEX IF NOT EXISTS shopping_items_user_id_idx ON shopping_items (user_id);
 
--- When auth.users exists (Supabase), keep public.users in sync
 DO $$
 BEGIN
   IF EXISTS (
@@ -52,7 +49,6 @@ BEGIN
     FROM information_schema.tables
     WHERE table_schema = 'auth' AND table_name = 'users'
   ) THEN
-    -- Prefer linking to auth.users when available
     BEGIN
       ALTER TABLE users
         DROP CONSTRAINT IF EXISTS users_id_fkey;

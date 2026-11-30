@@ -1,81 +1,78 @@
 # AI Meal Planner
 
-Open-source meal planning monorepo: Next.js web app, Hono API, shared Zod types, Supabase Auth, and Supabase Postgres.
+Plan meals from the ingredients you already have. Sign in, list what’s in your kitchen, and get three AI-generated meal ideas with steps, cook time, and a missing-ingredient list.
 
 ## Stack
 
-- **apps/web** — Next.js (App Router), Tailwind, shadcn/ui, Supabase Auth (magic link)
-- **apps/api** — Hono + TypeScript REST API (Docker-ready)
-- **packages/shared** — shared Zod schemas and types
-- **Postgres** — Supabase-hosted (connection string via `DATABASE_URL`)
+| Package | Role |
+| --- | --- |
+| `apps/web` | Next.js App Router, Tailwind, shadcn/ui, Supabase Auth |
+| `apps/api` | Hono REST API (Docker-ready) |
+| `packages/shared` | Shared Zod schemas and TypeScript types |
+| Supabase | Postgres + magic-link auth |
+| OpenAI | Meal suggestions (`OPENAI_BASE_URL` supported for compatible APIs) |
 
 ## Prerequisites
 
 - Node.js 22+
 - [pnpm](https://pnpm.io) 10+
-- A [Supabase](https://supabase.com) project (Auth + Postgres)
-- An [OpenAI](https://platform.openai.com) API key (for meal suggestions)
+- A [Supabase](https://supabase.com) project
+- An [OpenAI](https://platform.openai.com) API key (or compatible endpoint)
 
-## Local setup
+## Quick start
 
-1. **Clone and install**
+```bash
+pnpm install
+cp .env.example .env
+```
 
-   ```bash
-   pnpm install
-   cp .env.example .env
-   ```
+Fill in `.env`:
 
-2. **Fill `.env`** with your Supabase URL and **publishable** key (`sb_publishable_…`; `NEXT_PUBLIC_*` duplicates for the web app). Set `DATABASE_URL` to your Supabase Postgres connection string (Project Settings → Database). Set `OPENAI_API_KEY` for meal suggestions. Set `OPENAI_BASE_URL` for an OpenAI-compatible proxy/endpoint and `OPENAI_MODEL` to pick the model.
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Supabase Postgres connection string |
+| `SUPABASE_URL` / `SUPABASE_PUBLISHABLE_KEY` | API auth |
+| `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Web auth (same values as above) |
+| `OPENAI_API_KEY` | Meal suggestions |
+| `OPENAI_MODEL` | Model id (default `gpt-4o-mini`) |
+| `OPENAI_BASE_URL` | Optional OpenAI-compatible base URL |
 
-3. **Apply migrations**
+```bash
+pnpm --filter @ai-meal-planner/api migrate
+pnpm dev
+```
 
-   ```bash
-   pnpm --filter @ai-meal-planner/api migrate
-   ```
+- Web: http://localhost:3000  
+- API health: http://localhost:3001/health  
 
-   Or run the SQL from `apps/api/migrations/001_initial.sql` in the Supabase SQL editor.
+In Supabase → **Authentication → URL configuration**:
 
-4. **Supabase Auth redirect**
+- Site URL: `http://localhost:3000`
+- Redirect URL: `http://localhost:3000/auth/callback`
 
-   In the Supabase dashboard → Authentication → URL configuration, add:
-   - Site URL: `http://localhost:3000`
-   - Redirect URL: `http://localhost:3000/auth/callback`
+Then sign in with a magic link, add ingredients, and generate suggestions.
 
-5. **Run apps**
-
-   ```bash
-   pnpm dev
-   ```
-
-   - Web: http://localhost:3000
-   - API: http://localhost:3001/health
-
-6. **Verify end-to-end**
-
-   - Open http://localhost:3000 → Sign in
-   - Request a magic link and open it from email
-   - Add ingredients (or use “Try example ingredients”) and generate three meal suggestions
-   - Sign out clears the session
+> Tip: you can also paste `apps/api/migrations/001_initial.sql` into the Supabase SQL editor instead of running migrate.
 
 ## Scripts
 
-| Command            | Description                          |
-| ------------------ | ------------------------------------ |
-| `pnpm dev`         | Start web + API                      |
-| `pnpm lint`        | ESLint across workspaces             |
-| `pnpm typecheck`   | TypeScript `--noEmit`                |
-| `pnpm test`        | Vitest (api + shared)                |
+| Command | Description |
+| --- | --- |
+| `pnpm dev` | Start web + API |
+| `pnpm lint` | Lint all packages |
+| `pnpm typecheck` | TypeScript check |
+| `pnpm test` | Run Vitest suites |
 | `pnpm --filter @ai-meal-planner/api migrate` | Apply SQL migrations |
 
 ## API
 
-| Method | Path       | Auth | Description                |
-| ------ | ---------- | ---- | -------------------------- |
-| GET    | `/health`  | No   | Liveness + DB connectivity |
-| GET    | `/me`      | Yes  | Current user (upserts row) |
-| POST   | `/suggest` | Yes  | AI meal suggestions (3)    |
+Authenticated browser calls go through the Next.js proxy at `/api/*` (Supabase session cookie → Bearer token).
 
-Browser calls go through the Next.js proxy at `/api/*`, which attaches the Supabase access token from the HTTP-only cookie session.
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/health` | No | Liveness + database check |
+| `GET` | `/me` | Yes | Current user |
+| `POST` | `/suggest` | Yes | Three AI meal suggestions |
 
 ## Docker (API)
 
@@ -84,11 +81,11 @@ docker build -f apps/api/Dockerfile -t ai-meal-planner-api .
 docker run --env-file .env -p 3001:3001 ai-meal-planner-api
 ```
 
-## Project layout
+## Layout
 
 ```text
-apps/web          Next.js frontend
-apps/api          Hono API + migrations + Dockerfile
-packages/shared   Zod schemas / shared types
-.github/workflows/ci.yml
+apps/web                 Next.js frontend
+apps/api                 Hono API, migrations, Dockerfile
+packages/shared          Shared Zod schemas
+.github/workflows/ci.yml Lint, typecheck, test
 ```

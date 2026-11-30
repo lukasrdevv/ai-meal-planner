@@ -6,7 +6,6 @@ const EnvSchema = z.object({
   SUPABASE_URL: z.string().url(),
   SUPABASE_PUBLISHABLE_KEY: z.string().min(1),
   CORS_ORIGIN: z.string().default('http://localhost:3000'),
-  /** Required at runtime for the default OpenAI suggester; optional when tests inject a mock. */
   OPENAI_API_KEY: z.string().min(1).optional(),
   OPENAI_MODEL: z.string().min(1).default('gpt-4o-mini'),
   OPENAI_BASE_URL: z.string().url().optional(),

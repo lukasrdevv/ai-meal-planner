@@ -6,6 +6,5 @@ export default defineConfig({
   target: 'node22',
   sourcemap: true,
   clean: true,
-  // Bundle workspace TS; leave runtime deps external for Node resolution.
   noExternal: ['@ai-meal-planner/shared'],
 });
