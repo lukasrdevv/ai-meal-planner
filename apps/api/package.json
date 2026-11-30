@@ -17,6 +17,7 @@
     "@hono/node-server": "^1.19.5",
     "@supabase/supabase-js": "^2.81.1",
     "hono": "^4.10.4",
+    "openai": "^7.65.0",
     "pg": "^8.16.3",
     "zod": "^4.1.12"
   },

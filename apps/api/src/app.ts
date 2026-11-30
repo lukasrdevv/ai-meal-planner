@@ -1,14 +1,25 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
-import { HealthResponseSchema, MeResponseSchema } from '@ai-meal-planner/shared';
+import {
+  HealthResponseSchema,
+  MeResponseSchema,
+  SuggestRequestSchema,
+  SuggestResponseSchema,
+} from '@ai-meal-planner/shared';
 import { checkDatabase, upsertUser } from './db.js';
 import type { Env } from './env.js';
 import { requireAuth, type AuthVariables } from './middleware/auth.js';
+import { createOpenAIMealSuggester, type MealSuggester } from './services/suggest.js';
 
 export type AppVariables = AuthVariables;
 
-export function createApp(env: Env) {
+export type AppDeps = {
+  suggestMeals?: MealSuggester;
+};
+
+export function createApp(env: Env, deps: AppDeps = {}) {
   const app = new Hono<{ Variables: AppVariables }>();
+  const suggestMeals = deps.suggestMeals ?? createOpenAIMealSuggester(env);
 
   app.use(
     '*',
@@ -53,6 +64,34 @@ export function createApp(env: Env) {
     });
 
     return c.json(body);
+  });
+
+  app.post('/suggest', requireAuth, async (c) => {
+    let rawBody: unknown;
+    try {
+      rawBody = await c.req.json();
+    } catch {
+      return c.json({ error: 'Invalid JSON body', details: null }, 400);
+    }
+
+    const parsed = SuggestRequestSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return c.json(
+        {
+          error: 'Invalid request',
+          details: parsed.error.flatten(),
+        },
+        400,
+      );
+    }
+
+    try {
+      const result = await suggestMeals(parsed.data);
+      const body = SuggestResponseSchema.parse(result);
+      return c.json(body, 200);
+    } catch {
+      return c.json({ error: 'Failed to generate meal suggestions' }, 502);
+    }
   });
 
   return app;

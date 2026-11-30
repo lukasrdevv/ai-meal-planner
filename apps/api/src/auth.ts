@@ -1,7 +1,7 @@
 import { createClient, type User } from '@supabase/supabase-js';
 
-export function createSupabaseAnonClient(url: string, anonKey: string) {
-  return createClient(url, anonKey, {
+export function createSupabaseClient(url: string, publishableKey: string) {
+  return createClient(url, publishableKey, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
@@ -11,10 +11,10 @@ export function createSupabaseAnonClient(url: string, anonKey: string) {
 
 export async function verifyAccessToken(
   url: string,
-  anonKey: string,
+  publishableKey: string,
   token: string,
 ): Promise<User | null> {
-  const supabase = createSupabaseAnonClient(url, anonKey);
+  const supabase = createSupabaseClient(url, publishableKey);
   const { data, error } = await supabase.auth.getUser(token);
   if (error || !data.user) {
     return null;

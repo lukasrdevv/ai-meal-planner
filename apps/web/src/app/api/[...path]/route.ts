@@ -1,4 +1,4 @@
-import { MeResponseSchema } from '@ai-meal-planner/shared';
+import { MeResponseSchema, SuggestResponseSchema } from '@ai-meal-planner/shared';
 import { getApiUrl } from '@/lib/supabase/env';
 import { createClient } from '@/lib/supabase/server';
 
@@ -12,7 +12,8 @@ async function proxy(request: Request, path: string[]) {
     return Response.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const target = new URL(path.join('/'), `${getApiUrl()}/`);
+  const joined = path.join('/');
+  const target = new URL(joined, `${getApiUrl()}/`);
   const incoming = new URL(request.url);
   target.search = incoming.search;
 
@@ -36,13 +37,19 @@ async function proxy(request: Request, path: string[]) {
   const upstream = await fetch(target, init);
   const body = await upstream.arrayBuffer();
 
-  // Validate known shapes when present
-  if (path.join('/') === 'me' && upstream.ok) {
+  if (upstream.ok && (joined === 'me' || joined === 'suggest')) {
     try {
       const json: unknown = JSON.parse(new TextDecoder().decode(body));
-      MeResponseSchema.parse(json);
+      if (joined === 'me') {
+        MeResponseSchema.parse(json);
+      } else {
+        SuggestResponseSchema.parse(json);
+      }
     } catch {
-      return Response.json({ error: 'Invalid /me response from API' }, { status: 502 });
+      return Response.json(
+        { error: `Invalid /${joined} response from API` },
+        { status: 502 },
+      );
     }
   }
 

@@ -20,7 +20,7 @@ export const requireAuth = createMiddleware<{ Variables: AuthVariables }>(async 
     return c.json({ error: 'Unauthorized' }, 401);
   }
 
-  const user = await verifyAccessToken(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, token);
+  const user = await verifyAccessToken(env.SUPABASE_URL, env.SUPABASE_PUBLISHABLE_KEY, token);
   if (!user?.email) {
     return c.json({ error: 'Unauthorized' }, 401);
   }

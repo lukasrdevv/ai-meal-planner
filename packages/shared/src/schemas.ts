@@ -20,3 +20,37 @@ export const HealthResponseSchema = z.object({
   database: z.enum(['up', 'down']),
 });
 export type HealthResponse = z.infer<typeof HealthResponseSchema>;
+
+export const DietSchema = z.enum([
+  'none',
+  'vegetarian',
+  'vegan',
+  'gluten-free',
+  'dairy-free',
+  'keto',
+]);
+export type Diet = z.infer<typeof DietSchema>;
+
+export const SuggestRequestSchema = z.object({
+  ingredients: z.array(z.string().trim().min(1).max(60)).min(1).max(30),
+  diet: DietSchema.default('none'),
+  maxCookTimeMinutes: z.number().int().min(5).max(240).optional(),
+  servings: z.number().int().min(1).max(12).default(2),
+});
+export type SuggestRequest = z.infer<typeof SuggestRequestSchema>;
+
+export const MealSuggestionSchema = z.object({
+  name: z.string().min(1).max(120),
+  description: z.string().min(1).max(280),
+  cookTimeMinutes: z.number().int().min(1).max(240),
+  servings: z.number().int().min(1).max(12),
+  ingredientsUsed: z.array(z.string().min(1)),
+  missingIngredients: z.array(z.string().min(1)),
+  steps: z.array(z.string().min(1)).min(2).max(10),
+});
+export type MealSuggestion = z.infer<typeof MealSuggestionSchema>;
+
+export const SuggestResponseSchema = z.object({
+  suggestions: z.array(MealSuggestionSchema).length(3),
+});
+export type SuggestResponse = z.infer<typeof SuggestResponseSchema>;
