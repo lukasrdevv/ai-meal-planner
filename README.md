@@ -25,7 +25,7 @@ Open-source meal planning monorepo: Next.js web app, Hono API, shared Zod types,
    cp .env.example .env
    ```
 
-2. **Fill `.env`** with your Supabase URL and **publishable** key (`sb_publishable_…`; `NEXT_PUBLIC_*` duplicates for the web app). Set `DATABASE_URL` to your Supabase Postgres connection string (Project Settings → Database). Set `OPENAI_API_KEY` for meal suggestions.
+2. **Fill `.env`** with your Supabase URL and **publishable** key (`sb_publishable_…`; `NEXT_PUBLIC_*` duplicates for the web app). Set `DATABASE_URL` to your Supabase Postgres connection string (Project Settings → Database). Set `OPENAI_API_KEY` for meal suggestions. Set `OPENAI_BASE_URL` for an OpenAI-compatible proxy/endpoint and `OPENAI_MODEL` to pick the model.
 
 3. **Apply migrations**
 

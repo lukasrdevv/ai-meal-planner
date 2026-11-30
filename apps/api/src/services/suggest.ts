@@ -69,7 +69,10 @@ export function createOpenAIMealSuggester(env: Env): MealSuggester {
     throw new Error('OPENAI_API_KEY is required to generate meal suggestions');
   }
 
-  const client = new OpenAI({ apiKey: env.OPENAI_API_KEY });
+  const client = new OpenAI({
+    apiKey: env.OPENAI_API_KEY,
+    ...(env.OPENAI_BASE_URL ? { baseURL: env.OPENAI_BASE_URL } : {}),
+  });
   const model = env.OPENAI_MODEL;
 
   return async (input) => {
