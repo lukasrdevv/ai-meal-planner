@@ -11,6 +11,14 @@ export function getPool(databaseUrl: string): pg.Pool {
   return pool;
 }
 
+export async function closePool(): Promise<void> {
+  if (!pool) {
+    return;
+  }
+  await pool.end();
+  pool = null;
+}
+
 export async function checkDatabase(databaseUrl: string): Promise<boolean> {
   const client = await getPool(databaseUrl).connect();
   try {
