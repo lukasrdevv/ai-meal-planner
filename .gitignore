@@ -3,10 +3,24 @@ dist
 .next
 .turbo
 coverage
+*.lcov
+test-results
+playwright-report
+vitest-report
+.nyc_output
+
+# Env and secrets — never commit real values (public repo)
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+!**/.env.example
+*.pem
+*.key
+credentials.json
+service-account*.json
+
 *.log
 .DS_Store
 *.tsbuildinfo
 .vercel
+.railway
