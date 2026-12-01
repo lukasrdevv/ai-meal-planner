@@ -90,4 +90,44 @@ describeIntegration('API integration (Postgres)', () => {
       'test-token',
     );
   });
+
+  it('POST /meals and GET /meals persist accepted suggestions per user', async () => {
+    vi.mocked(verifyAccessToken).mockResolvedValue({
+      id: userId,
+      email: userEmail,
+    } as Awaited<ReturnType<typeof verifyAccessToken>>);
+
+    const app = createApp(env, { suggestMeals: vi.fn(), logger: silentLogger });
+
+    const createRes = await app.request('/meals', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        Authorization: 'Bearer test-token',
+      },
+      body: JSON.stringify({
+        name: 'Garlic chicken bowl',
+        steps: ['Cook the rice.', 'Sear chicken with garlic.'],
+        timeMinutes: 25,
+        ingredients: ['chicken', 'rice', 'garlic'],
+      }),
+    });
+
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as {
+      meal: { id: string; name: string; timeMinutes: number };
+    };
+    expect(created.meal.name).toBe('Garlic chicken bowl');
+    expect(created.meal.timeMinutes).toBe(25);
+
+    const listRes = await app.request('/meals', {
+      headers: { Authorization: 'Bearer test-token' },
+    });
+    expect(listRes.status).toBe(200);
+    const listed = (await listRes.json()) as {
+      meals: Array<{ id: string; name: string }>;
+    };
+    expect(listed.meals).toHaveLength(1);
+    expect(listed.meals[0]?.id).toBe(created.meal.id);
+  });
 });

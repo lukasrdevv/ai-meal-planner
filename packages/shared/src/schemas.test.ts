@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   DayEnum,
+  MealsResponseSchema,
+  SaveMealRequestSchema,
   SuggestRequestSchema,
   SuggestResponseSchema,
   UserSchema,
@@ -142,5 +144,55 @@ describe('SuggestResponseSchema', () => {
         ],
       }),
     ).toThrow();
+  });
+});
+
+describe('SaveMealRequestSchema', () => {
+  it('parses a valid saved meal payload', () => {
+    const parsed = SaveMealRequestSchema.parse({
+      name: 'Garlic chicken bowl',
+      steps: ['Cook the rice.', 'Sear chicken with garlic.'],
+      timeMinutes: 25,
+      ingredients: ['chicken', 'rice', 'garlic'],
+    });
+    expect(parsed.name).toBe('Garlic chicken bowl');
+    expect(parsed.ingredients).toHaveLength(3);
+  });
+
+  it('rejects empty ingredients or steps', () => {
+    expect(() =>
+      SaveMealRequestSchema.parse({
+        name: 'Empty',
+        steps: [],
+        timeMinutes: 10,
+        ingredients: ['eggs'],
+      }),
+    ).toThrow();
+    expect(() =>
+      SaveMealRequestSchema.parse({
+        name: 'Empty',
+        steps: ['Do something'],
+        timeMinutes: 10,
+        ingredients: [],
+      }),
+    ).toThrow();
+  });
+});
+
+describe('MealsResponseSchema', () => {
+  it('parses a list of saved meals', () => {
+    const parsed = MealsResponseSchema.parse({
+      meals: [
+        {
+          id: '550e8400-e29b-41d4-a716-446655440000',
+          name: 'Garlic chicken bowl',
+          steps: ['Cook the rice.', 'Sear chicken with garlic.'],
+          timeMinutes: 25,
+          ingredients: ['chicken', 'rice', 'garlic'],
+          createdAt: '2024-01-01T00:00:00.000Z',
+        },
+      ],
+    });
+    expect(parsed.meals).toHaveLength(1);
   });
 });

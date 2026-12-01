@@ -36,9 +36,59 @@ const mockSuggestions: SuggestResponse = {
   ],
 };
 
+function mockFetchRouter(handlers: {
+  suggest?: () => Promise<Response> | Response;
+  mealsGet?: () => Promise<Response> | Response;
+  mealsPost?: () => Promise<Response> | Response;
+}) {
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    const url = String(input);
+    const method = (init?.method ?? 'GET').toUpperCase();
+
+    if (url.includes('/api/suggest') && method === 'POST') {
+      return handlers.suggest
+        ? handlers.suggest()
+        : new Response(JSON.stringify(mockSuggestions), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+    }
+
+    if (url.includes('/api/meals') && method === 'POST') {
+      return handlers.mealsPost
+        ? handlers.mealsPost()
+        : new Response(
+            JSON.stringify({
+              meal: {
+                id: '660e8400-e29b-41d4-a716-446655440000',
+                name: 'Garlic chicken bowl',
+                steps: ['Cook the rice.', 'Sear chicken with garlic.'],
+                timeMinutes: 25,
+                ingredients: ['chicken', 'rice', 'garlic'],
+                createdAt: '2024-02-01T00:00:00.000Z',
+              },
+            }),
+            { status: 201, headers: { 'content-type': 'application/json' } },
+          );
+    }
+
+    if (url.includes('/api/meals')) {
+      return handlers.mealsGet
+        ? handlers.mealsGet()
+        : new Response(JSON.stringify({ meals: [] }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+    }
+
+    throw new Error(`Unhandled fetch: ${method} ${url}`);
+  });
+}
+
 describe('SuggestWorkspace', () => {
   beforeEach(() => {
     vi.stubGlobal('fetch', vi.fn());
+    mockFetchRouter({});
   });
 
   afterEach(() => {
@@ -46,7 +96,7 @@ describe('SuggestWorkspace', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders the suggest form', () => {
+  it('renders the suggest form', async () => {
     render(<SuggestWorkspace />);
 
     expect(
@@ -54,40 +104,46 @@ describe('SuggestWorkspace', () => {
     ).toBeInTheDocument();
     expect(screen.getByLabelText(/ingredients/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^suggest meals$/i })).toBeDisabled();
+    expect(await screen.findByRole('heading', { name: /saved meals/i })).toBeInTheDocument();
   });
 
   it('validates empty input by keeping submit disabled', async () => {
     const user = userEvent.setup();
     render(<SuggestWorkspace />);
+    await screen.findByRole('heading', { name: /saved meals/i });
 
     const submit = screen.getByRole('button', { name: /^suggest meals$/i });
     expect(submit).toBeDisabled();
 
     await user.click(submit);
-    expect(fetch).not.toHaveBeenCalled();
+    expect(
+      vi.mocked(fetch).mock.calls.some(([url, init]) => {
+        return String(url).includes('/api/suggest') && (init?.method ?? 'GET') === 'POST';
+      }),
+    ).toBe(false);
     expect(screen.queryByText(/check your ingredients/i)).not.toBeInTheDocument();
   });
 
   it('shows a loading state while the API request is in flight', async () => {
     const user = userEvent.setup();
-    let resolveFetch: ((value: Response) => void) | undefined;
-    vi.mocked(fetch).mockImplementation(
-      () =>
+    let resolveSuggest: ((value: Response) => void) | undefined;
+    mockFetchRouter({
+      suggest: () =>
         new Promise<Response>((resolve) => {
-          resolveFetch = resolve;
+          resolveSuggest = resolve;
         }),
-    );
+    });
 
     render(<SuggestWorkspace />);
-    const input = screen.getByLabelText(/ingredients/i);
-    await user.type(input, 'eggs');
+    await screen.findByRole('heading', { name: /saved meals/i });
+    await user.type(screen.getByLabelText(/ingredients/i), 'eggs');
     await user.keyboard('{Enter}');
     await user.click(screen.getByRole('button', { name: /^suggest meals$/i }));
 
     expect(screen.getByRole('button', { name: /generating/i })).toBeDisabled();
     expect(document.querySelector('[aria-hidden="true"]')).toBeTruthy();
 
-    resolveFetch?.(
+    resolveSuggest?.(
       new Response(JSON.stringify(mockSuggestions), {
         status: 200,
         headers: { 'content-type': 'application/json' },
@@ -101,14 +157,16 @@ describe('SuggestWorkspace', () => {
 
   it('shows an error state when the API fails', async () => {
     const user = userEvent.setup();
-    vi.mocked(fetch).mockResolvedValue(
-      new Response(JSON.stringify({ error: 'Failed to generate meal suggestions' }), {
-        status: 502,
-        headers: { 'content-type': 'application/json' },
-      }),
-    );
+    mockFetchRouter({
+      suggest: () =>
+        new Response(JSON.stringify({ error: 'Failed to generate meal suggestions' }), {
+          status: 502,
+          headers: { 'content-type': 'application/json' },
+        }),
+    });
 
     render(<SuggestWorkspace />);
+    await screen.findByRole('heading', { name: /saved meals/i });
     const input = screen.getByLabelText(/ingredients/i);
     await user.type(input, 'chicken');
     await user.keyboard('{Enter}');
@@ -121,14 +179,8 @@ describe('SuggestWorkspace', () => {
 
   it('shows meal results when the API succeeds', async () => {
     const user = userEvent.setup();
-    vi.mocked(fetch).mockResolvedValue(
-      new Response(JSON.stringify(mockSuggestions), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      }),
-    );
-
     render(<SuggestWorkspace />);
+    await screen.findByRole('heading', { name: /saved meals/i });
     const input = screen.getByLabelText(/ingredients/i);
     await user.type(input, 'chicken');
     await user.keyboard('{Enter}');
@@ -143,5 +195,52 @@ describe('SuggestWorkspace', () => {
         method: 'POST',
       }),
     );
+  });
+
+  it('saves a suggestion and refreshes the saved meals list', async () => {
+    const user = userEvent.setup();
+    let mealsListCalls = 0;
+    mockFetchRouter({
+      mealsGet: () => {
+        mealsListCalls += 1;
+        if (mealsListCalls === 1) {
+          return new Response(JSON.stringify({ meals: [] }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            meals: [
+              {
+                id: '660e8400-e29b-41d4-a716-446655440000',
+                name: 'Garlic chicken bowl',
+                steps: ['Cook the rice.', 'Sear chicken with garlic.'],
+                timeMinutes: 25,
+                ingredients: ['chicken', 'rice', 'garlic'],
+                createdAt: '2024-02-01T00:00:00.000Z',
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      },
+    });
+
+    render(<SuggestWorkspace />);
+    expect(await screen.findByText(/no saved meals yet/i)).toBeInTheDocument();
+
+    const input = screen.getByLabelText(/ingredients/i);
+    await user.type(input, 'chicken');
+    await user.keyboard('{Enter}');
+    await user.click(screen.getByRole('button', { name: /^suggest meals$/i }));
+    expect(await screen.findByText('Garlic chicken bowl')).toBeInTheDocument();
+
+    await user.click(screen.getAllByRole('button', { name: /^save meal$/i })[0]!);
+
+    expect(await screen.findByText(/saved .garlic chicken bowl./i)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText(/chicken, rice, garlic/i)).toBeInTheDocument();
+    });
   });
 });

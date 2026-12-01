@@ -1,4 +1,9 @@
-import { MeResponseSchema, SuggestResponseSchema } from '@ai-meal-planner/shared';
+import {
+  MealsResponseSchema,
+  MeResponseSchema,
+  SaveMealResponseSchema,
+  SuggestResponseSchema,
+} from '@ai-meal-planner/shared';
 import { getApiUrl } from '@/lib/supabase/env';
 import { createClient } from '@/lib/supabase/server';
 
@@ -37,13 +42,17 @@ async function proxy(request: Request, path: string[]) {
   const upstream = await fetch(target, init);
   const body = await upstream.arrayBuffer();
 
-  if (upstream.ok && (joined === 'me' || joined === 'suggest')) {
+  if (upstream.ok && (joined === 'me' || joined === 'suggest' || joined === 'meals')) {
     try {
       const json: unknown = JSON.parse(new TextDecoder().decode(body));
       if (joined === 'me') {
         MeResponseSchema.parse(json);
-      } else {
+      } else if (joined === 'suggest') {
         SuggestResponseSchema.parse(json);
+      } else if (request.method === 'GET') {
+        MealsResponseSchema.parse(json);
+      } else {
+        SaveMealResponseSchema.parse(json);
       }
     } catch {
       return Response.json(
