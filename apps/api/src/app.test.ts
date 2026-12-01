@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SuggestResponse } from '@ai-meal-planner/shared';
 import { createApp } from './app.js';
 import type { Env } from './env.js';
+import { createLogger } from './logger.js';
 import { SuggestError } from './services/suggest.js';
+
+const silentLogger = createLogger({ level: 'silent' });
 
 vi.mock('./auth.js', () => ({
   createSupabaseClient: vi.fn(),
@@ -68,7 +71,7 @@ describe('POST /suggest', () => {
 
   it('returns 401 when unauthenticated', async () => {
     const suggestMeals = vi.fn();
-    const app = createApp(env, { suggestMeals });
+    const app = createApp(env, { suggestMeals, logger: silentLogger });
 
     const res = await app.request('/suggest', {
       method: 'POST',
@@ -87,7 +90,7 @@ describe('POST /suggest', () => {
     } as Awaited<ReturnType<typeof verifyAccessToken>>);
 
     const suggestMeals = vi.fn();
-    const app = createApp(env, { suggestMeals });
+    const app = createApp(env, { suggestMeals, logger: silentLogger });
 
     const res = await app.request('/suggest', {
       method: 'POST',
@@ -112,7 +115,7 @@ describe('POST /suggest', () => {
     } as Awaited<ReturnType<typeof verifyAccessToken>>);
 
     const suggestMeals = vi.fn(async () => mockSuggestions);
-    const app = createApp(env, { suggestMeals });
+    const app = createApp(env, { suggestMeals, logger: silentLogger });
 
     const res = await app.request('/suggest', {
       method: 'POST',
@@ -143,7 +146,7 @@ describe('POST /suggest', () => {
     const suggestMeals = vi.fn(async () => {
       throw new SuggestError('boom');
     });
-    const app = createApp(env, { suggestMeals });
+    const app = createApp(env, { suggestMeals, logger: silentLogger });
 
     const res = await app.request('/suggest', {
       method: 'POST',

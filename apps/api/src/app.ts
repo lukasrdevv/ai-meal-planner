@@ -8,17 +8,24 @@ import {
 } from '@ai-meal-planner/shared';
 import { checkDatabase, upsertUser } from './db.js';
 import type { Env } from './env.js';
+import { createLogger, defaultLogger, type AppLogger } from './logger.js';
 import { requireAuth, type AuthVariables } from './middleware/auth.js';
+import {
+  createRequestLoggerMiddleware,
+  type RequestLoggerVariables,
+} from './middleware/request-logger.js';
 import { createOpenAIMealSuggester, type MealSuggester } from './services/suggest.js';
 
-export type AppVariables = AuthVariables;
+export type AppVariables = AuthVariables & RequestLoggerVariables;
 
 export type AppDeps = {
   suggestMeals?: MealSuggester;
+  logger?: AppLogger;
 };
 
 export function createApp(env: Env, deps: AppDeps = {}) {
   const app = new Hono<{ Variables: AppVariables }>();
+  const logger = deps.logger ?? defaultLogger;
   const suggestMeals = deps.suggestMeals ?? createOpenAIMealSuggester(env);
 
   app.use(
@@ -28,6 +35,8 @@ export function createApp(env: Env, deps: AppDeps = {}) {
       credentials: true,
     }),
   );
+
+  app.use('*', createRequestLoggerMiddleware(logger));
 
   app.use('*', async (c, next) => {
     c.set('env', env);
@@ -89,10 +98,13 @@ export function createApp(env: Env, deps: AppDeps = {}) {
       const result = await suggestMeals(parsed.data);
       const body = SuggestResponseSchema.parse(result);
       return c.json(body, 200);
-    } catch {
+    } catch (error) {
+      c.get('logger').error({ err: error }, 'Failed to generate meal suggestions');
       return c.json({ error: 'Failed to generate meal suggestions' }, 502);
     }
   });
 
   return app;
 }
+
+export { createLogger };

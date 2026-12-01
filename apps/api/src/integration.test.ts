@@ -1,8 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from './app.js';
+import { applyMigrations } from './apply-migrations.js';
 import { closePool, getPool } from './db.js';
 import type { Env } from './env.js';
-import { applyMigrations } from './apply-migrations.js';
+import { createLogger } from './logger.js';
+
+const silentLogger = createLogger({ level: 'silent' });
 
 vi.mock('./auth.js', () => ({
   createSupabaseClient: vi.fn(),
@@ -42,7 +45,7 @@ describeIntegration('API integration (Postgres)', () => {
   });
 
   it('GET /health reports database up against real Postgres', async () => {
-    const app = createApp(env, { suggestMeals: vi.fn() });
+    const app = createApp(env, { suggestMeals: vi.fn(), logger: silentLogger });
 
     const res = await app.request('/health');
     expect(res.status).toBe(200);
@@ -58,7 +61,7 @@ describeIntegration('API integration (Postgres)', () => {
       email: userEmail,
     } as Awaited<ReturnType<typeof verifyAccessToken>>);
 
-    const app = createApp(env, { suggestMeals: vi.fn() });
+    const app = createApp(env, { suggestMeals: vi.fn(), logger: silentLogger });
     const pool = getPool(env.DATABASE_URL);
 
     const before = await pool.query('SELECT id, email FROM users WHERE id = $1', [userId]);
