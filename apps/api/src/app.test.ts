@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SuggestResponse } from '@ai-meal-planner/shared';
 import { createApp } from './app.js';
 import type { Env } from './env.js';
+import { createLogger } from './logger.js';
 import { SuggestError } from './services/suggest.js';
+
+const silentLogger = createLogger({ level: 'silent' });
 
 vi.mock('./auth.js', () => ({
   createSupabaseClient: vi.fn(),
@@ -16,9 +19,41 @@ vi.mock('./db.js', () => ({
     email: user.email,
     created_at: new Date('2024-01-01T00:00:00.000Z'),
   })),
+  insertMeal: vi.fn(
+    async (
+      _url: string,
+      input: {
+        userId: string;
+        name: string;
+        steps: string[];
+        timeMinutes: number;
+        ingredients: string[];
+      },
+    ) => ({
+      id: '660e8400-e29b-41d4-a716-446655440000',
+      user_id: input.userId,
+      name: input.name,
+      steps: input.steps,
+      time_minutes: input.timeMinutes,
+      ingredients: input.ingredients,
+      created_at: new Date('2024-02-01T00:00:00.000Z'),
+    }),
+  ),
+  listMealsForUser: vi.fn(async () => [
+    {
+      id: '660e8400-e29b-41d4-a716-446655440000',
+      user_id: '550e8400-e29b-41d4-a716-446655440000',
+      name: 'Garlic chicken bowl',
+      steps: ['Cook the rice.', 'Sear chicken with garlic.'],
+      time_minutes: 25,
+      ingredients: ['chicken', 'rice', 'garlic'],
+      created_at: new Date('2024-02-01T00:00:00.000Z'),
+    },
+  ]),
 }));
 
 import { verifyAccessToken } from './auth.js';
+import { insertMeal, listMealsForUser } from './db.js';
 
 const env: Env = {
   PORT: 3001,
@@ -68,7 +103,7 @@ describe('POST /suggest', () => {
 
   it('returns 401 when unauthenticated', async () => {
     const suggestMeals = vi.fn();
-    const app = createApp(env, { suggestMeals });
+    const app = createApp(env, { suggestMeals, logger: silentLogger });
 
     const res = await app.request('/suggest', {
       method: 'POST',
@@ -87,7 +122,7 @@ describe('POST /suggest', () => {
     } as Awaited<ReturnType<typeof verifyAccessToken>>);
 
     const suggestMeals = vi.fn();
-    const app = createApp(env, { suggestMeals });
+    const app = createApp(env, { suggestMeals, logger: silentLogger });
 
     const res = await app.request('/suggest', {
       method: 'POST',
@@ -112,7 +147,7 @@ describe('POST /suggest', () => {
     } as Awaited<ReturnType<typeof verifyAccessToken>>);
 
     const suggestMeals = vi.fn(async () => mockSuggestions);
-    const app = createApp(env, { suggestMeals });
+    const app = createApp(env, { suggestMeals, logger: silentLogger });
 
     const res = await app.request('/suggest', {
       method: 'POST',
@@ -143,7 +178,7 @@ describe('POST /suggest', () => {
     const suggestMeals = vi.fn(async () => {
       throw new SuggestError('boom');
     });
-    const app = createApp(env, { suggestMeals });
+    const app = createApp(env, { suggestMeals, logger: silentLogger });
 
     const res = await app.request('/suggest', {
       method: 'POST',
@@ -158,5 +193,79 @@ describe('POST /suggest', () => {
     await expect(res.json()).resolves.toEqual({
       error: 'Failed to generate meal suggestions',
     });
+  });
+});
+
+describe('POST /meals and GET /meals', () => {
+  beforeEach(() => {
+    vi.mocked(verifyAccessToken).mockReset();
+    vi.mocked(insertMeal).mockClear();
+    vi.mocked(listMealsForUser).mockClear();
+  });
+
+  it('returns 401 for unauthenticated meal requests', async () => {
+    const app = createApp(env, { suggestMeals: vi.fn(), logger: silentLogger });
+
+    const postRes = await app.request('/meals', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Eggs',
+        steps: ['Crack eggs', 'Cook'],
+        timeMinutes: 10,
+        ingredients: ['eggs'],
+      }),
+    });
+    const getRes = await app.request('/meals');
+
+    expect(postRes.status).toBe(401);
+    expect(getRes.status).toBe(401);
+    expect(insertMeal).not.toHaveBeenCalled();
+    expect(listMealsForUser).not.toHaveBeenCalled();
+  });
+
+  it('saves and lists meals for the authenticated user', async () => {
+    vi.mocked(verifyAccessToken).mockResolvedValue({
+      id: '550e8400-e29b-41d4-a716-446655440000',
+      email: 'me@example.com',
+    } as Awaited<ReturnType<typeof verifyAccessToken>>);
+
+    const app = createApp(env, { suggestMeals: vi.fn(), logger: silentLogger });
+
+    const postRes = await app.request('/meals', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        Authorization: 'Bearer test-token',
+      },
+      body: JSON.stringify({
+        name: 'Garlic chicken bowl',
+        steps: ['Cook the rice.', 'Sear chicken with garlic.'],
+        timeMinutes: 25,
+        ingredients: ['chicken', 'rice', 'garlic'],
+      }),
+    });
+
+    expect(postRes.status).toBe(201);
+    await expect(postRes.json()).resolves.toEqual({
+      meal: {
+        id: '660e8400-e29b-41d4-a716-446655440000',
+        name: 'Garlic chicken bowl',
+        steps: ['Cook the rice.', 'Sear chicken with garlic.'],
+        timeMinutes: 25,
+        ingredients: ['chicken', 'rice', 'garlic'],
+        createdAt: '2024-02-01T00:00:00.000Z',
+      },
+    });
+
+    const getRes = await app.request('/meals', {
+      headers: { Authorization: 'Bearer test-token' },
+    });
+    expect(getRes.status).toBe(200);
+    const listed = (await getRes.json()) as { meals: Array<{ name: string }> };
+    expect(listed.meals).toHaveLength(1);
+    expect(listed.meals[0]?.name).toBe('Garlic chicken bowl');
+    expect(insertMeal).toHaveBeenCalledOnce();
+    expect(listMealsForUser).toHaveBeenCalledOnce();
   });
 });

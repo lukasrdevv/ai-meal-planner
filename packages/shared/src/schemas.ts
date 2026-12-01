@@ -54,3 +54,31 @@ export const SuggestResponseSchema = z.object({
   suggestions: z.array(MealSuggestionSchema).length(3),
 });
 export type SuggestResponse = z.infer<typeof SuggestResponseSchema>;
+
+export const SaveMealRequestSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  steps: z.array(z.string().trim().min(1)).min(1).max(20),
+  timeMinutes: z.number().int().min(1).max(240),
+  ingredients: z.array(z.string().trim().min(1)).min(1).max(60),
+});
+export type SaveMealRequest = z.infer<typeof SaveMealRequestSchema>;
+
+export const SavedMealSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string().min(1),
+  steps: z.array(z.string().min(1)),
+  timeMinutes: z.number().int().min(1),
+  ingredients: z.array(z.string().min(1)),
+  createdAt: z.string().datetime(),
+});
+export type SavedMeal = z.infer<typeof SavedMealSchema>;
+
+export const SaveMealResponseSchema = z.object({
+  meal: SavedMealSchema,
+});
+export type SaveMealResponse = z.infer<typeof SaveMealResponseSchema>;
+
+export const MealsResponseSchema = z.object({
+  meals: z.array(SavedMealSchema),
+});
+export type MealsResponse = z.infer<typeof MealsResponseSchema>;

@@ -3,12 +3,15 @@
 import { useMemo, useState } from 'react';
 import {
   DietSchema,
+  SaveMealRequestSchema,
+  SaveMealResponseSchema,
   SuggestRequestSchema,
   SuggestResponseSchema,
   type Diet,
   type MealSuggestion,
   type SuggestResponse,
 } from '@ai-meal-planner/shared';
+import { SavedMeals } from '@/components/saved-meals';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -45,6 +48,9 @@ export function SuggestWorkspace() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<SuggestResponse | null>(null);
+  const [savedRefreshKey, setSavedRefreshKey] = useState(0);
+  const [savingName, setSavingName] = useState<string | null>(null);
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
 
   const canSubmit = ingredients.length > 0 && !loading;
 
@@ -91,8 +97,53 @@ export function SuggestWorkspace() {
     }
   }
 
+  async function saveSuggestion(suggestion: MealSuggestion) {
+    setSaveMessage(null);
+    setSavingName(suggestion.name);
+
+    const payload = {
+      name: suggestion.name,
+      steps: suggestion.steps,
+      timeMinutes: suggestion.cookTimeMinutes,
+      ingredients: [...suggestion.ingredientsUsed, ...suggestion.missingIngredients],
+    };
+    const parsedRequest = SaveMealRequestSchema.safeParse(payload);
+    if (!parsedRequest.success) {
+      setSavingName(null);
+      setSaveMessage('Could not save that meal. Try another suggestion.');
+      return;
+    }
+
+    try {
+      const res = await fetch('/api/meals', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(parsedRequest.data),
+      });
+      const json: unknown = await res.json().catch(() => null);
+      if (!res.ok) {
+        const message =
+          typeof json === 'object' &&
+          json !== null &&
+          'error' in json &&
+          typeof (json as { error: unknown }).error === 'string'
+            ? (json as { error: string }).error
+            : `Request failed (${res.status})`;
+        throw new Error(message);
+      }
+      SaveMealResponseSchema.parse(json);
+      setSaveMessage(`Saved “${suggestion.name}”.`);
+      setSavedRefreshKey((value) => value + 1);
+    } catch (err) {
+      setSaveMessage(err instanceof Error ? err.message : 'Failed to save meal');
+    } finally {
+      setSavingName(null);
+    }
+  }
+
   async function generateSuggestions() {
     setError(null);
+    setSaveMessage(null);
     setLoading(true);
 
     const payload = {
@@ -291,13 +342,22 @@ export function SuggestWorkspace() {
 
       {loading ? <SuggestionSkeleton /> : null}
 
+      {saveMessage ? <p className="text-sm text-muted">{saveMessage}</p> : null}
+
       {!loading && result ? (
         <div className="grid gap-4 md:grid-cols-3">
           {result.suggestions.map((suggestion) => (
-            <MealCard key={suggestion.name} suggestion={suggestion} />
+            <MealCard
+              key={suggestion.name}
+              suggestion={suggestion}
+              saving={savingName === suggestion.name}
+              onSave={() => void saveSuggestion(suggestion)}
+            />
           ))}
         </div>
       ) : null}
+
+      <SavedMeals refreshKey={savedRefreshKey} />
     </section>
   );
 }
@@ -320,7 +380,15 @@ function SuggestionSkeleton() {
   );
 }
 
-function MealCard({ suggestion }: { suggestion: MealSuggestion }) {
+function MealCard({
+  suggestion,
+  saving,
+  onSave,
+}: {
+  suggestion: MealSuggestion;
+  saving: boolean;
+  onSave: () => void;
+}) {
   return (
     <article className="flex h-full flex-col gap-4 rounded-xl border border-neutral-200 bg-white/80 p-5 shadow-sm">
       <div className="space-y-2">
@@ -371,7 +439,7 @@ function MealCard({ suggestion }: { suggestion: MealSuggestion }) {
         <p className="text-xs text-accent">You already have everything for this one.</p>
       )}
 
-      <ol className="mt-auto space-y-2 border-t border-neutral-100 pt-4 text-sm text-foreground">
+      <ol className="space-y-2 border-t border-neutral-100 pt-4 text-sm text-foreground">
         {suggestion.steps.map((step, index) => (
           <li key={`${suggestion.name}-step-${index}`} className="flex gap-2">
             <span className="mt-0.5 font-medium text-muted">{index + 1}.</span>
@@ -379,6 +447,16 @@ function MealCard({ suggestion }: { suggestion: MealSuggestion }) {
           </li>
         ))}
       </ol>
+
+      <Button
+        type="button"
+        variant="outline"
+        className="mt-auto"
+        disabled={saving}
+        onClick={onSave}
+      >
+        {saving ? 'Saving…' : 'Save meal'}
+      </Button>
     </article>
   );
 }
